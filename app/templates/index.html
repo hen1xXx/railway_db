@@ -1,0 +1,165 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="card mb-4 shadow-sm">
+    <div class="card-body">
+        <form method="get" class="row g-3">
+            <div class="col-md-4">
+                <input type="text" name="city_from" list="cities-list" class="form-control"
+                       placeholder="Откуда (например, Оренбург)"
+                       value="{{ city_from if city_from is defined else request.args.get('city_from', '') }}"
+                       autocomplete="off">
+            </div>
+            <div class="col-md-4">
+                <input type="text" name="city_to" list="cities-list" class="form-control"
+                       placeholder="Куда (например, Москва)"
+                       value="{{ city_to if city_to is defined else request.args.get('city_to', '') }}"
+                       autocomplete="off">
+            </div>
+            <div class="col-md-4">
+                <button type="submit" class="btn btn-primary w-100">Найти рейсы</button>
+            </div>
+        </form>
+        <datalist id="cities-list">
+            {% for c in cities or [] %}
+            <option value="{{ c }}">
+            {% endfor %}
+        </datalist>
+    </div>
+</div>
+
+<h4>Расписание рейсов</h4>
+<table class="table table-bordered table-hover bg-white shadow-sm mb-4">
+    <thead class="table-light">
+        <tr>
+            <th>Поезд</th>
+            <th>Категория</th>
+            <th>Маршрут</th>
+            <th>Отправление</th>
+            <th>Прибытие</th>
+            <th>Статус</th>
+            <th>Свободно мест</th>
+            {% if current_user.role in ['passenger', 'cashier', 'admin'] %}
+            <th>Действие</th>
+            {% endif %}
+        </tr>
+    </thead>
+    <tbody>
+        {% for t in trips %}
+        {% set is_expired = (t.planned_departure <= now) %}
+        {% set is_arrived = (t.planned_arrival <= now) %}
+        {% if t.status == 'Отменен' %}
+            {% set display_status = 'Отменен' %}
+        {% elif is_arrived %}
+            {% set display_status = 'Прибыл' %}
+        {% elif is_expired and t.status in ['По расписанию', 'Задержан'] %}
+            {% set display_status = 'Отправлен' %}
+        {% else %}
+            {% set display_status = t.status %}
+        {% endif %}
+        <tr>
+            <td>{{ t.train_number }}</td>
+            <td>{{ t.category }}</td>
+            <td>{{ t.route_name }}</td>
+            <td>{{ t.planned_departure.strftime('%d.%m.%Y %H:%M') }}</td>
+            <td>{{ t.planned_arrival.strftime('%d.%m.%Y %H:%M') }}</td>
+            <td>{{ display_status }}</td>
+            <td><span class="badge bg-success">{{ t.free_seats }}</span></td>
+            {% if current_user.role in ['passenger', 'cashier', 'admin'] %}
+            <td>
+                {% if not is_expired and t.status in ['По расписанию', 'Задержан'] and t.free_seats > 0 %}
+                <a href="{{ url_for('main.select_seat', trip_id=t.id) }}" class="btn btn-sm btn-primary">
+                    Выбрать место
+                </a>
+                {% else %}
+                <span class="text-muted small">Продажа закрыта</span>
+                {% endif %}
+            </td>
+            {% endif %}
+        </tr>
+        {% else %}
+        <tr>
+            <td colspan="8" class="text-center text-muted py-3">Рейсы не найдены</td>
+        </tr>
+        {% endfor %}
+    </tbody>
+</table>
+
+<div class="d-flex justify-content-between align-items-center mb-2">
+    <h4 class="mb-0">
+        {% if current_user.role == 'passenger' %}Мои билеты{% else %}Ведомость оформленных билетов{% endif %}
+    </h4>
+    {% if current_user.role in ['cashier', 'dispatcher', 'admin'] %}
+    <form method="get" class="d-flex gap-2">
+        <input type="hidden" name="city_from" value="{{ city_from if city_from is defined else request.args.get('city_from', '') }}">
+        <input type="hidden" name="city_to" value="{{ city_to if city_to is defined else request.args.get('city_to', '') }}">
+        <input type="text" name="ticket_q" class="form-control form-control-sm" style="width: 260px;"
+               placeholder="Поиск по ФИО или паспорту..."
+               value="{{ ticket_q if ticket_q is defined else request.args.get('ticket_q', '') }}">
+        <button type="submit" class="btn btn-sm btn-outline-primary">Найти</button>
+    </form>
+    {% endif %}
+</div>
+
+<table class="table table-bordered bg-white shadow-sm">
+    <thead class="table-light">
+        <tr>
+            <th>№</th>
+            <th>Пассажир</th>
+            <th>Документ</th>
+            <th>Маршрут</th>
+            <th>Вагон / Место</th>
+            <th>Цена</th>
+            <th>Статус билета</th>
+            {% if current_user.role in ['cashier', 'admin'] %}
+            <th>Оформил</th>
+            {% endif %}
+            {% if current_user.role in ['passenger', 'cashier', 'admin'] %}
+            <th>Возврат</th>
+            {% endif %}
+        </tr>
+    </thead>
+    <tbody>
+        {% for tk in tickets %}
+        <tr>
+            <td>{{ tk.id }}</td>
+            <td>{{ tk.full_name }}</td>
+            <td>{{ tk.doc_series_number }}</td>
+            <td>{{ tk.route_name }}</td>
+            <td>Вагон {{ tk.carriage_number }}, место {{ tk.seat_number }}</td>
+            <td>{{ tk.price }} ₽</td>
+            <td>
+                <span class="badge {% if tk.status == 'Оплачен' %}bg-success{% else %}bg-secondary{% endif %}">
+                    {{ tk.status }}
+                </span>
+            </td>
+            {% if current_user.role in ['cashier', 'admin'] %}
+            <td class="small text-muted">
+                {{ tk.cashier_name if tk.cashier_name else 'Онлайн (пассажир)' }}
+            </td>
+            {% endif %}
+            {% if current_user.role in ['passenger', 'cashier', 'admin'] %}
+            <td>
+                {% set trip_not_departed = (tk.planned_departure is not defined) or (tk.planned_departure > now) %}
+                {% set can_return = (tk.status == 'Оплачен') and (
+                    (current_user.role == 'admin' and tk.trip_status in ['По расписанию', 'Задержан', 'Отменен']) or
+                    (current_user.role == 'cashier' and tk.trip_status in ['По расписанию', 'Задержан'] and trip_not_departed) or
+                    (current_user.role == 'passenger' and tk.user_id == current_user.id and tk.trip_status in ['По расписанию', 'Задержан'] and trip_not_departed)
+                ) %}
+                {% if can_return %}
+                <form method="post" action="{{ url_for('main.return_ticket', ticket_id=tk.id) }}">
+                    <button type="submit" class="btn btn-sm btn-outline-danger">Вернуть</button>
+                </form>
+                {% else %}
+                <span class="text-muted small">—</span>
+                {% endif %}
+            </td>
+            {% endif %}
+        </tr>
+        {% else %}
+        <tr>
+            <td colspan="9" class="text-center text-muted py-3">Билеты не найдены</td>
+        </tr>
+        {% endfor %}
+    </tbody>
+</table>
+{% endblock %}

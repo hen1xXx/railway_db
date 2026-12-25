@@ -1,0 +1,277 @@
+{% extends "base.html" %}
+{% block content %}
+<style>
+    .wagon-box { border: 2px solid #dee2e6; border-radius: 16px; padding: 20px; background: #fff; overflow-x: auto; }
+    .wagon-header-bar { background: #e9ecef; color: #495057; font-weight: 600; letter-spacing: 3px; text-align: center; padding: 6px; border-radius: 20px; margin-bottom: 18px; font-size: 0.82rem; }
+    .wagon-hull { display: inline-flex; flex-direction: column; border: 2px solid #adb5bd; border-radius: 12px; padding: 10px 14px; background: #f8f9fa; min-width: 100%; }
+    .compartments-row { display: flex; gap: 8px; justify-content: center; }
+    .compartment { border: 1.5px solid #ced4da; border-bottom: none; border-radius: 6px 6px 0 0; background: #fff; padding: 6px; display: flex; flex-direction: column; gap: 6px; min-width: 82px; }
+    .compartment-label { font-size: 0.68rem; color: #6c757d; text-align: center; border-bottom: 1px dashed #dee2e6; padding-bottom: 2px; }
+    .berth-row { display: flex; justify-content: space-between; gap: 6px; }
+    .corridor-line { height: 22px; display: flex; align-items: center; justify-content: center; font-size: 0.7rem; letter-spacing: 4px; color: #868e96; border-top: 1px dashed #ced4da; border-bottom: 1px dashed #ced4da; margin: 4px 0; }
+    .side-berths-row { display: flex; gap: 8px; justify-content: center; }
+    .side-bay { border: 1.5px solid #ced4da; border-top: none; border-radius: 0 0 6px 6px; background: #fff; padding: 5px 6px; display: flex; gap: 6px; min-width: 82px; justify-content: center; }
+    .sitting-grid { display: flex; gap: 8px; justify-content: center; }
+    .sitting-col { display: flex; flex-direction: column; gap: 5px; }
+    .sitting-aisle { height: 18px; display: flex; align-items: center; justify-content: center; font-size: 0.65rem; color: #adb5bd; }
+    .seat-btn { width: 34px; height: 34px; border-radius: 6px; border: 2px solid transparent; font-weight: 600; font-size: 0.8rem; display: flex; flex-direction: column; align-items: center; justify-content: center; line-height: 1; cursor: pointer; transition: all 0.15s ease; padding: 0; }
+    .seat-pos { font-size: 0.55rem; opacity: 0.85; font-weight: 400; }
+    .seat-free { background-color: #198754; color: #fff; }
+    .seat-free:hover { background-color: #157347; transform: scale(1.06); }
+    .seat-occupied { background-color: #e06c75; color: #fff; cursor: not-allowed; opacity: 0.85; }
+    .seat-selected { background-color: #fd7e14 !important; color: #000 !important; border-color: #212529 !important; transform: scale(1.08); }
+    .legend-dot { display: inline-block; width: 14px; height: 14px; border-radius: 4px; vertical-align: middle; margin-right: 5px; }
+</style>
+
+{% macro render_seat(s, c, pos_label='') %}
+<button type="button"
+        class="seat-btn {% if s.is_occupied %}seat-occupied{% else %}seat-free{% endif %}"
+        {% if s.is_occupied %}disabled title="Место занято"{% else %}title="Место {{ s.seat_number }}{% if pos_label %} ({{ pos_label }}){% endif %}"{% endif %}
+        data-seat-id="{{ s.id }}"
+        data-carriage="{{ c.number }}"
+        data-type="{{ c.type }}"
+        data-seat-num="{{ s.seat_number }}"
+        data-pos="{{ pos_label }}"
+        data-price="{{ s.calc_price }}"
+        onclick="chooseSeat(this)">
+    <span>{{ s.seat_number }}</span>
+    {% if pos_label %}<span class="seat-pos">{{ pos_label }}</span>{% endif %}
+</button>
+{% endmacro %}
+
+<div class="mb-3">
+    <a href="{{ url_for('main.index') }}" class="text-decoration-none">&larr; Назад к расписанию</a>
+</div>
+
+<h3 class="mb-1">{{ trip.route_name }}</h3>
+<p class="text-muted mb-4">
+    Поезд <strong>{{ trip.train_number }}</strong> ({{ trip.category }}) |
+    Отправление: <strong>{{ trip.planned_departure.strftime('%d.%m.%Y %H:%M') }}</strong>
+</p>
+
+<div class="row g-4">
+    <div class="col-lg-7">
+        <div class="wagon-box shadow-sm">
+            <ul class="nav nav-pills mb-3" id="carriageTabs" role="tablist">
+                {% for c in carriages %}
+                <li class="nav-item me-2" role="presentation">
+                    <button class="nav-link {% if loop.first %}active{% endif %}"
+                            id="tab-{{ c.number }}"
+                            data-bs-toggle="pill"
+                            data-bs-target="#wagon-{{ c.number }}"
+                            type="button">
+                        Вагон №{{ c.number }} ({{ c.type }})
+                    </button>
+                </li>
+                {% endfor %}
+            </ul>
+
+            <div class="tab-content">
+                {% for c in carriages %}
+                <div class="tab-pane fade {% if loop.first %}show active{% endif %}" id="wagon-{{ c.number }}">
+                    <div class="wagon-header-bar">НАПРАВЛЕНИЕ ДВИЖЕНИЯ ПОЕЗДА &rarr;</div>
+
+                    <div class="wagon-hull mb-4">
+                        {% if c.type == 'Купе' %}
+                            <div class="compartments-row">
+                                {% for comp in c.seats | batch(4) %}
+                                <div class="compartment">
+                                    <div class="compartment-label">Купе {{ loop.index }}</div>
+                                    <div class="berth-row">
+                                        {% if comp|length > 1 %}{{ render_seat(comp[1], c, 'верх') }}{% endif %}
+                                        {% if comp|length > 3 %}{{ render_seat(comp[3], c, 'верх') }}{% endif %}
+                                    </div>
+                                    <div class="berth-row">
+                                        {% if comp|length > 0 %}{{ render_seat(comp[0], c, 'нижн') }}{% endif %}
+                                        {% if comp|length > 2 %}{{ render_seat(comp[2], c, 'нижн') }}{% endif %}
+                                    </div>
+                                </div>
+                                {% endfor %}
+                            </div>
+                            <div class="corridor-line">КОРИДОР ВАГОНА</div>
+                        {% elif c.type == 'Плацкарт' %}
+                            {% set total = c.seats | length %}
+                            {% set main_count = ((total * 2 / 3) | round(0, 'ceil') | int) %}
+                            {% set main_count = main_count + (main_count % 2) %}
+                            {% set main_seats = c.seats[:main_count] %}
+                            {% set side_seats = c.seats[main_count:] %}
+
+                            <div class="compartments-row">
+                                {% for comp in main_seats | batch(4) %}
+                                <div class="compartment">
+                                    <div class="compartment-label">Отсек {{ loop.index }}</div>
+                                    <div class="berth-row">
+                                        {% if comp|length > 1 %}{{ render_seat(comp[1], c, 'верх') }}{% endif %}
+                                        {% if comp|length > 3 %}{{ render_seat(comp[3], c, 'верх') }}{% endif %}
+                                    </div>
+                                    <div class="berth-row">
+                                        {% if comp|length > 0 %}{{ render_seat(comp[0], c, 'нижн') }}{% endif %}
+                                        {% if comp|length > 2 %}{{ render_seat(comp[2], c, 'нижн') }}{% endif %}
+                                    </div>
+                                </div>
+                                {% endfor %}
+                            </div>
+                            <div class="corridor-line">ПРОХОД</div>
+                            <div class="side-berths-row">
+                                {% for sb in side_seats | batch(2) %}
+                                <div class="side-bay">
+                                    {% if sb|length > 0 %}{{ render_seat(sb[0], c, 'бок.н') }}{% endif %}
+                                    {% if sb|length > 1 %}{{ render_seat(sb[1], c, 'бок.в') }}{% endif %}
+                                </div>
+                                {% endfor %}
+                            </div>
+                        {% else %}
+                            <div class="sitting-grid">
+                                {% for row in c.seats | batch(4) %}
+                                <div class="sitting-col">
+                                    {% if row|length > 0 %}{{ render_seat(row[0], c, 'окно') }}{% endif %}
+                                    {% if row|length > 1 %}{{ render_seat(row[1], c, 'прох') }}{% endif %}
+                                    <div class="sitting-aisle">&bull;</div>
+                                    {% if row|length > 2 %}{{ render_seat(row[2], c, 'прох') }}{% endif %}
+                                    {% if row|length > 3 %}{{ render_seat(row[3], c, 'окно') }}{% endif %}
+                                </div>
+                                {% endfor %}
+                            </div>
+                        {% endif %}
+                    </div>
+
+                    <div class="text-center small text-muted border-top pt-3">
+                        <span class="me-3"><span class="legend-dot" style="background:#198754;"></span>Свободно ({{ c.price }} ₽)</span>
+                        <span class="me-3"><span class="legend-dot" style="background:#e06c75;"></span>Занято</span>
+                        <span><span class="legend-dot" style="background:#fd7e14; border:1px solid #000;"></span>Выбрано</span>
+                    </div>
+                </div>
+                {% endfor %}
+            </div>
+        </div>
+    </div>
+
+    <div class="col-lg-5">
+        <div class="card shadow-sm">
+            <div class="card-body">
+                <h5 class="card-title mb-3">Выбранное место</h5>
+
+                <div id="noSeatAlert" class="alert alert-secondary py-2">
+                    Кликните по свободному зелёному месту на схеме вагона слева.
+                </div>
+
+                <div id="selectedSeatInfo" class="d-none mb-3 p-3 bg-light rounded border">
+                    <div class="d-flex justify-content-between align-items-center mb-1">
+                        <span id="seatLabel" class="fw-bold"></span>
+                        <span id="seatPriceLabel" class="fw-bold text-success fs-5"></span>
+                    </div>
+                    <hr class="my-2">
+                    <div class="d-flex justify-content-between">
+                        <span class="fw-bold">Итого к оплате:</span>
+                        <span id="totalPriceLabel" class="fw-bold fs-5"></span>
+                    </div>
+                </div>
+
+                <form method="post" action="{{ url_for('main.buy_ticket') }}" id="bookingForm">
+                    <input type="hidden" name="trip_id" value="{{ trip.id }}">
+                    <input type="hidden" name="seat_id" id="inputSeatId" value="{{ form_data.seat_id if form_data is defined else '' }}" required>
+                    <input type="hidden" name="price" id="inputPrice" value="{{ form_data.price if form_data is defined else '' }}" required>
+
+                    <div class="mb-2">
+                        <label class="form-label">ФИО пассажира</label>
+                        <input type="text"
+                               name="full_name"
+                               id="fullNameInput"
+                               class="form-control"
+                               placeholder="Иванов Иван Иванович"
+                               value="{{ form_data.full_name if form_data is defined else '' }}"
+                               pattern="^[А-ЯЁа-яё\s\-]+$"
+                               title="Допускаются только кириллические буквы, пробелы и дефис"
+                               required>
+                        <div class="form-text">Только кириллические буквы (А–Я)</div>
+                    </div>
+                    <div class="mb-2">
+                        <label class="form-label">Серия и номер документа</label>
+                        <input type="text"
+                               name="doc_series_number"
+                               id="docInput"
+                               class="form-control"
+                               placeholder="5318 123456"
+                               value="{{ form_data.doc_series_number if form_data is defined else '' }}"
+                               pattern="^\d{4}\s\d{6}$"
+                               maxlength="11"
+                               title="Введите 4 цифры серии и 6 цифр номера (формат: 0000 000000)"
+                               required>
+                        <div class="form-text">4 цифры серии и 6 цифр номера</div>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">Дата рождения</label>
+                        <input type="date"
+                               name="birth_date"
+                               class="form-control"
+                               value="{{ form_data.birth_date if form_data is defined and form_data.birth_date else '2002-05-10' }}"
+                               required>
+                    </div>
+
+                    <button type="submit" id="submitBtn" class="btn btn-primary w-100 py-2 fw-bold" disabled>
+                        Оплатить и оформить билет
+                    </button>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+function chooseSeat(btn) {
+    document.querySelectorAll('.seat-selected').forEach(el => el.classList.remove('seat-selected'));
+    btn.classList.add('seat-selected');
+
+    const seatId = btn.dataset.seatId;
+    const carriage = btn.dataset.carriage;
+    const type = btn.dataset.type;
+    const seatNum = btn.dataset.seatNum;
+    const pos = btn.dataset.pos;
+    const price = btn.dataset.price;
+
+    document.getElementById('inputSeatId').value = seatId;
+    document.getElementById('inputPrice').value = price;
+
+    document.getElementById('noSeatAlert').classList.add('d-none');
+    document.getElementById('selectedSeatInfo').classList.remove('d-none');
+    const posText = pos ? ` (${pos})` : '';
+    document.getElementById('seatLabel').textContent = `Вагон №${carriage} (${type}), место ${seatNum}${posText}`;
+    document.getElementById('seatPriceLabel').textContent = `${price} ₽`;
+    document.getElementById('totalPriceLabel').textContent = `${price} ₽`;
+
+    document.getElementById('submitBtn').disabled = false;
+}
+
+const fullNameInput = document.getElementById('fullNameInput');
+fullNameInput.addEventListener('input', function () {
+    this.value = this.value.replace(/[^А-ЯЁа-яё\s\-]/g, '');
+});
+
+const docInput = document.getElementById('docInput');
+docInput.addEventListener('input', function () {
+    let digits = this.value.replace(/\D/g, '').slice(0, 10);
+    if (digits.length > 4) {
+        this.value = digits.slice(0, 4) + ' ' + digits.slice(4);
+    } else {
+        this.value = digits;
+    }
+});
+
+document.addEventListener('DOMContentLoaded', function () {
+    const preselectedId = "{{ selected_seat_id or '' }}";
+    if (preselectedId) {
+        const btn = document.querySelector(`.seat-btn[data-seat-id="${preselectedId}"]:not(:disabled)`);
+        if (btn) {
+            const pane = btn.closest('.tab-pane');
+            if (pane) {
+                const tabTrigger = document.querySelector(`[data-bs-target="#${pane.id}"]`);
+                if (tabTrigger && window.bootstrap) {
+                    window.bootstrap.Tab.getOrCreateInstance(tabTrigger).show();
+                }
+            }
+            chooseSeat(btn);
+        }
+    }
+});
+</script>
+{% endblock %}

@@ -1,0 +1,45 @@
+{% extends "base.html" %}
+{% block content %}
+<h4>Диспетчерский контроль движения поездов</h4>
+<table class="table table-bordered bg-white shadow-sm">
+    <thead class="table-light">
+        <tr>
+            <th>Поезд</th>
+            <th>Маршрут</th>
+            <th>План отпр.</th>
+            <th>Факт отпр.</th>
+            <th>Факт приб.</th>
+            <th>Статус</th>
+            <th>Действия диспетчера</th>
+        </tr>
+    </thead>
+    <tbody>
+        {% for t in trips %}
+        <tr>
+            <td>{{ t.train_number }}</td>
+            <td>{{ t.route_name }}</td>
+            <td>{{ t.planned_departure.strftime('%d.%m.%Y %H:%M') }}</td>
+            <td>{{ t.actual_departure.strftime('%d.%m.%Y %H:%M') if t.actual_departure else '—' }}</td>
+            <td>{{ t.actual_arrival.strftime('%d.%m.%Y %H:%M') if t.actual_arrival else '—' }}</td>
+            <td><strong>{{ t.status }}</strong></td>
+            <td>
+                {% if t.status in ['По расписанию', 'Задержан'] %}
+                <form method="post" class="d-inline">
+                    <input type="hidden" name="trip_id" value="{{ t.id }}">
+                    <button name="action" value="depart" class="btn btn-sm btn-success">Отправлен</button>
+                    <button name="action" value="cancel" class="btn btn-sm btn-danger">Отменить</button>
+                </form>
+                {% elif t.status == 'Отправлен' %}
+                <form method="post" class="d-inline">
+                    <input type="hidden" name="trip_id" value="{{ t.id }}">
+                    <button name="action" value="arrive" class="btn btn-sm btn-primary">Прибыл</button>
+                </form>
+                {% else %}
+                <span class="text-muted">Действия недоступны</span>
+                {% endif %}
+            </td>
+        </tr>
+        {% endfor %}
+    </tbody>
+</table>
+{% endblock %}

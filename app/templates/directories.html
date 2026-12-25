@@ -1,0 +1,305 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="row g-4 mb-4">
+    <div class="col-md-6">
+        <div class="card shadow-sm h-100">
+            <div class="card-header bg-primary text-white">Добавить станцию</div>
+            <div class="card-body">
+                <form method="post" id="stationForm" novalidate>
+                    <input type="hidden" name="form_type" value="station">
+                    <div class="mb-2">
+                        <input type="text" name="esr_code" id="esrCodeInput" class="form-control"
+                               placeholder="Код ЕСР (6 цифр)" maxlength="6" pattern="\d{6}"
+                               inputmode="numeric" autocomplete="off" required>
+                        <div class="invalid-feedback">Введите ровно 6 цифр кода ЕСР.</div>
+                    </div>
+                    <div class="mb-2">
+                        <input type="text" name="name" id="stationNameInput" class="form-control"
+                               placeholder="Название станции" maxlength="100" required>
+                        <div class="invalid-feedback">От 2 до 100 символов (буквы, цифры, пробел, дефис, точка; должна быть хотя бы одна буква).</div>
+                    </div>
+                    <div class="mb-2">
+                        <input type="text" name="city" id="cityInput" class="form-control"
+                               placeholder="Город" maxlength="100" required>
+                        <div class="invalid-feedback">От 2 до 100 символов (только буквы, пробел и дефис).</div>
+                    </div>
+                    <div class="mb-2">
+                        <input type="text" name="region" id="regionInput" class="form-control"
+                               placeholder="Регион" maxlength="100" required>
+                        <div class="invalid-feedback">От 2 до 100 символов (только буквы, пробел, дефис и точка).</div>
+                    </div>
+                    <button type="submit" class="btn btn-primary btn-sm">Сохранить станцию</button>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-md-6">
+        <div class="card shadow-sm h-100">
+            <div class="card-header bg-success text-white">Назначить новый рейс (автогенерация мест)</div>
+            <div class="card-body">
+                <form method="post">
+                    <input type="hidden" name="form_type" value="trip">
+                    <div class="mb-2">
+                        <label class="form-label">Маршрут</label>
+                        <select name="route_id" class="form-select" required>
+                            {% for r in routes %}
+                            <option value="{{ r.id }}">{{ r.route_code }} — {{ r.name }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div class="mb-2">
+                        <label class="form-label">Поезд</label>
+                        <select name="train_id" class="form-select" required>
+                            {% for tr in trains %}
+                            <option value="{{ tr.id }}">{{ tr.train_number }} ({{ tr.category }})</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div class="mb-2">
+                        <label class="form-label">Плановое отправление</label>
+                        <input type="datetime-local" id="depInput" name="planned_departure" class="form-control" min="{{ now_str }}" required>
+                    </div>
+                    <div class="mb-2">
+                        <label class="form-label">Плановое прибытие</label>
+                        <input type="datetime-local" id="arrInput" name="planned_arrival" class="form-control" min="{{ now_str }}" required>
+                    </div>
+                    <button type="submit" class="btn btn-success btn-sm">Создать рейс</button>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="card shadow-sm mb-4">
+    <div class="card-header bg-dark text-white">Создать маршрут</div>
+    <div class="card-body">
+        <form method="post" class="row g-3">
+            <input type="hidden" name="form_type" value="route">
+            <div class="col-md-3">
+                <label class="form-label">Код маршрута</label>
+                <input type="text" name="route_code" class="form-control" placeholder="031У" maxlength="15" required>
+            </div>
+            <div class="col-md-4">
+                <label class="form-label">Станция отправления</label>
+                <select name="origin_station_id" class="form-select" required>
+                    <option value="" selected disabled>Выберите станцию...</option>
+                    {% for s in stations %}
+                    <option value="{{ s.id }}">{{ s.esr_code }} — {{ s.name }} ({{ s.city }})</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="col-md-5">
+                <label class="form-label">Станция назначения</label>
+                <select name="destination_station_id" class="form-select" required>
+                    <option value="" selected disabled>Выберите станцию...</option>
+                    {% for s in stations %}
+                    <option value="{{ s.id }}">{{ s.esr_code }} — {{ s.name }} ({{ s.city }})</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="col-md-6">
+                <label class="form-label">Название маршрута (необязательно)</label>
+                <input type="text" name="name" class="form-control" placeholder="Например, Оренбург — Москва Казанская">
+            </div>
+            <div class="col-md-3">
+                <label class="form-label">Расстояние (км)</label>
+                <input type="number" name="distance_km" class="form-control" step="0.1" min="1" required>
+            </div>
+            <div class="col-md-3">
+                <label class="form-label">Тариф за км (₽)</label>
+                <input type="number" name="base_tariff_per_km" class="form-control" step="0.01" min="0.01" required>
+            </div>
+            <div class="col-12">
+                <button type="submit" class="btn btn-dark btn-sm">Сохранить маршрут</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<div class="card shadow-sm mb-4">
+    <div class="card-header bg-secondary text-white">Добавить поезд</div>
+    <div class="card-body">
+        <form method="post" class="row g-3 align-items-end">
+            <input type="hidden" name="form_type" value="train">
+            <div class="col-md-4">
+                <label class="form-label">Номер поезда</label>
+                <input type="text" name="train_number" class="form-control" placeholder="031У" maxlength="15" required>
+            </div>
+            <div class="col-md-5">
+                <label class="form-label">Категория</label>
+                <select name="category" class="form-select" required>
+                    <option value="" selected disabled>Выберите категорию...</option>
+                    <option value="Фирменный">Фирменный</option>
+                    <option value="Скорый">Скорый</option>
+                    <option value="Скоростной">Скоростной</option>
+                    <option value="Пригородный">Пригородный</option>
+                    <option value="Пассажирский">Пассажирский</option>
+                </select>
+            </div>
+            <div class="col-md-3">
+                <button type="submit" class="btn btn-secondary w-100">Сохранить поезд</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<h5>Справочник станций</h5>
+<table class="table table-bordered bg-white shadow-sm mb-4">
+    <thead class="table-light">
+        <tr>
+            <th>ID</th>
+            <th>Код ЕСР</th>
+            <th>Станция</th>
+            <th>Город</th>
+            <th>Регион</th>
+        </tr>
+    </thead>
+    <tbody>
+        {% for s in stations %}
+        <tr>
+            <td>{{ s.id }}</td>
+            <td>{{ s.esr_code }}</td>
+            <td>{{ s.name }}</td>
+            <td>{{ s.city }}</td>
+            <td>{{ s.region }}</td>
+        </tr>
+        {% else %}
+        <tr>
+            <td colspan="5" class="text-center text-muted py-3">Станции отсутствуют</td>
+        </tr>
+        {% endfor %}
+    </tbody>
+</table>
+
+<h5>Маршруты</h5>
+<table class="table table-bordered bg-white shadow-sm mb-4">
+    <thead class="table-light">
+        <tr>
+            <th>ID</th>
+            <th>Код</th>
+            <th>Название</th>
+            <th>Тариф / км</th>
+            <th style="width: 120px;">Действие</th>
+        </tr>
+    </thead>
+    <tbody>
+        {% for r in routes %}
+        <tr>
+            <td>{{ r.id }}</td>
+            <td>{{ r.route_code }}</td>
+            <td>{{ r.name }}</td>
+            <td>{{ r.base_tariff_per_km }} ₽</td>
+            <td>
+                <form method="post"
+                      action="{{ url_for('admin.delete_route', route_id=r.id) }}"
+                      onsubmit="return confirm('Удалить маршрут {{ r.route_code }} — {{ r.name }}?');">
+                    <button type="submit" class="btn btn-sm btn-outline-danger">Удалить</button>
+                </form>
+            </td>
+        </tr>
+        {% else %}
+        <tr>
+            <td colspan="5" class="text-center text-muted py-3">Маршруты отсутствуют</td>
+        </tr>
+        {% endfor %}
+    </tbody>
+</table>
+
+<h5>Поезда</h5>
+<table class="table table-bordered bg-white shadow-sm mb-4">
+    <thead class="table-light">
+        <tr>
+            <th>ID</th>
+            <th>Номер</th>
+            <th>Категория</th>
+            <th style="width: 120px;">Действие</th>
+        </tr>
+    </thead>
+    <tbody>
+        {% for tr in trains %}
+        <tr>
+            <td>{{ tr.id }}</td>
+            <td>{{ tr.train_number }}</td>
+            <td>{{ tr.category }}</td>
+            <td>
+                <form method="post"
+                      action="{{ url_for('admin.delete_train', train_id=tr.id) }}"
+                      onsubmit="return confirm('Удалить поезд {{ tr.train_number }}?');">
+                    <button type="submit" class="btn btn-sm btn-outline-danger">Удалить</button>
+                </form>
+            </td>
+        </tr>
+        {% else %}
+        <tr>
+            <td colspan="4" class="text-center text-muted py-3">Поезда отсутствуют</td>
+        </tr>
+        {% endfor %}
+    </tbody>
+</table>
+
+<script>
+const esrCodeInput = document.getElementById('esrCodeInput');
+if (esrCodeInput) {
+    esrCodeInput.addEventListener('input', function () {
+        this.value = this.value.replace(/\D+/g, '').slice(0, 6);
+    });
+    esrCodeInput.addEventListener('paste', function (e) {
+        e.preventDefault();
+        const text = (e.clipboardData || window.clipboardData).getData('text');
+        this.value = text.replace(/\D+/g, '').slice(0, 6);
+    });
+}
+
+const stationForm = document.getElementById('stationForm');
+if (stationForm) {
+    stationForm.addEventListener('submit', function (e) {
+        const esrEl = document.getElementById('esrCodeInput');
+        const nameEl = document.getElementById('stationNameInput');
+        const cityEl = document.getElementById('cityInput');
+        const regionEl = document.getElementById('regionInput');
+
+        esrEl.value = esrEl.value.trim();
+        nameEl.value = nameEl.value.trim().replace(/\s+/g, ' ');
+        cityEl.value = cityEl.value.trim().replace(/\s+/g, ' ');
+        regionEl.value = regionEl.value.trim().replace(/\s+/g, ' ');
+
+        const hasLetter = /[А-Яа-яЁёA-Za-z]/;
+        const stationNameRe = /^[А-Яа-яЁёA-Za-z0-9\s\-.«»"]+$/;
+        const cityRe = /^[А-Яа-яЁёA-Za-z\s\-]+$/;
+        const regionRe = /^[А-Яа-яЁёA-Za-z\s\-.]+$/;
+
+        const rules = [
+            [esrEl, /^\d{6}$/.test(esrEl.value)],
+            [nameEl, nameEl.value.length >= 2 && nameEl.value.length <= 100 && hasLetter.test(nameEl.value) && stationNameRe.test(nameEl.value)],
+            [cityEl, cityEl.value.length >= 2 && cityEl.value.length <= 100 && hasLetter.test(cityEl.value) && cityRe.test(cityEl.value)],
+            [regionEl, regionEl.value.length >= 2 && regionEl.value.length <= 100 && hasLetter.test(regionEl.value) && regionRe.test(regionEl.value)],
+        ];
+
+        let hasError = false;
+        for (const [el, isValid] of rules) {
+            el.classList.toggle('is-invalid', !isValid);
+            if (!isValid) hasError = true;
+        }
+
+        if (hasError) {
+            e.preventDefault();
+        }
+    });
+}
+
+const depInput = document.getElementById('depInput');
+const arrInput = document.getElementById('arrInput');
+
+if (depInput && arrInput) {
+    depInput.addEventListener('change', function () {
+        if (this.value) {
+            arrInput.min = this.value;
+            if (arrInput.value && arrInput.value <= this.value) {
+                arrInput.value = '';
+            }
+        }
+    });
+}
+</script>
+{% endblock %}

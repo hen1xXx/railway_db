@@ -1,0 +1,58 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-3">
+    <h4 class="mb-0">Отчёты по направлениям</h4>
+    <a href="{{ url_for('admin.reports_export_pdf', route_id=selected_route_id) }}" class="btn btn-danger btn-sm">
+        Экспортировать в PDF
+    </a>
+</div>
+
+<div class="card shadow-sm mb-4">
+    <div class="card-body">
+        <form method="get" class="row g-2 align-items-end">
+            <div class="col-md-8">
+                <label class="form-label">Направление (маршрут)</label>
+                <select name="route_id" class="form-select">
+                    <option value="">Все направления</option>
+                    {% for r in routes %}
+                    <option value="{{ r.id }}" {% if selected_route_id == r.id %}selected{% endif %}>
+                        {{ r.route_code }} — {{ r.name }}
+                    </option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="col-md-4 d-flex gap-2">
+                <button type="submit" class="btn btn-primary w-100">Применить</button>
+                <a href="{{ url_for('admin.reports') }}" class="btn btn-outline-secondary">Сброс</a>
+            </div>
+        </form>
+    </div>
+</div>
+
+<table class="table table-bordered bg-white shadow-sm">
+    <thead class="table-light">
+        <tr>
+            <th>Код</th>
+            <th>Направление</th>
+            <th>Продано билетов</th>
+            <th>Выручка</th>
+            <th>Загрузка мест</th>
+        </tr>
+    </thead>
+    <tbody>
+        {% for row in stats %}
+        <tr>
+            <td>{{ row.route_code }}</td>
+            <td>{{ row.name }}</td>
+            <td>{{ row.sold_tickets }}</td>
+            <td>{{ row.total_revenue }} ₽</td>
+            <td>{{ row.occupancy_percent if row.occupancy_percent is not none else '—' }}%</td>
+        </tr>
+        {% else %}
+        <tr>
+            <td colspan="5" class="text-center text-muted py-3">Данные по отчёту отсутствуют</td>
+        </tr>
+        {% endfor %}
+    </tbody>
+</table>
+{% endblock %}
